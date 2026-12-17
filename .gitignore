@@ -1,0 +1,10 @@
+.env
+*.env
+setup.json
+setup.env.sh
+api-server-key
+bot/.env
+bot/history.json
+bot/offset.json
+*.key
+*.pem

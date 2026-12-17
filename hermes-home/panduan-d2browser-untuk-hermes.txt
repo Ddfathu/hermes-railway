@@ -1,0 +1,70 @@
+PANDUAN MENGOPERASIKAN d2browser DARI JAUH (untuk Hermes Agent)
+
+Kamu bisa menyetir browser Android "d2browser" di HP user dari jauh, lewat
+relay kotak-surat: kamu menitipkan perintah lewat HTTP, aplikasi di HP
+mengambilnya, menjalankannya, lalu menitipkan hasilnya kembali lewat HTTP.
+Pakai tool terminal (curl) untuk semua request di bawah ini.
+
+ALAMAT RELAY (ini alamat pribadi user, perlakukan seperti password —
+jangan ditampilkan ke siapa pun dan jangan ditulis ke file publik):
+https://d2browser-relay.pages.dev/wm/<RELAY_TOKEN>
+
+Sebut alamat di atas sebagai BASE. Dua endpoint:
+- BASE/cmd  -> tempat menitipkan perintah (HTTP POST)
+- BASE/res  -> tempat mengambil hasil (HTTP GET)
+
+ATURAN REQUEST:
+- Semua request WAJIB pakai User-Agent browser asli, kalau tidak
+  Cloudflare menolak dengan 403. Contoh:
+  -A "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+
+CARA MENGIRIM PERINTAH:
+- HTTP POST ke BASE/cmd, body teks polos persis format ini:
+  CMD <id> <perintah>
+  <id> = angka unik, pakai epoch milidetik saat ini (date +%s%3N).
+- Contoh (satu baris):
+  curl -s -A "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36" -X POST --data-binary "CMD 1796542000000 info" "https://d2browser-relay.pages.dev/wm/<RELAY_TOKEN>/cmd"
+- Kotak perintah cuma muat SATU perintah: kirim satu, tunggu hasilnya,
+  baru kirim berikutnya. Jangan menumpuk perintah.
+
+CARA MENGAMBIL HASIL:
+- HTTP GET ke BASE/res mengembalikan JSON array berisi string hasil.
+- Membaca hasil akan MENGOSONGKAN antrean — simpan semua yang kamu terima.
+- Hasil panjang dipecah jadi beberapa string "RES <id> <bagian>/<total> ..."
+  Gabungkan semua bagian milik <id> yang sama secara berurutan.
+- Setelah mengirim perintah, HP butuh waktu (dia memeriksa kotak tiap
+  +/-2 detik, plus waktu memuat halaman). Tunggu 10-30 detik, lalu GET /res.
+  Kalau hasil untuk <id>-mu belum muncul, tunggu 10 detik lagi dan GET lagi,
+  ulangi sampai +/-180 detik (uji nyata 2026-12-10: HP menjawab setelah
+  ~100 detik karena layanan remotenya baru bangun dari tidur/baterai).
+  Kalau setelah 180 detik tetap kosong: mode Remote di HP mungkin OFF atau
+  aplikasinya tertutup — laporkan itu apa adanya, jangan mengarang.
+
+PERINTAH YANG DIDUKUNG (isi <perintah> setelah "CMD <id> "):
+- open <url>        buka URL di tab aktif
+- opennew <url>     buka URL di tab baru
+- text              ambil teks halaman aktif (maks +/-12.000 karakter)
+- info              info tab aktif + daftar semua tab (nomor, judul, URL)
+- taplist           daftar teks elemen yang bisa diklik (maks 50)
+- tap <teks>        klik elemen yang teksnya mengandung <teks>
+- input <n> <nilai> isi kolom input terlihat ke-<n> (mulai dari 0)
+- enter             tekan Enter / submit form
+- back              kembali ke halaman sebelumnya
+- reload            muat ulang halaman
+- switch <n>        pindah ke tab nomor <n> (sesuai daftar dari info)
+
+CONTOH ALUR KERJA (membaca sebuah halaman):
+1. POST CMD <id1> open https://example.com
+2. Tunggu 15 detik, GET /res sampai RES <id1> muncul (konfirmasi terbuka).
+3. POST CMD <id2> text
+4. Tunggu, GET /res sampai RES <id2> muncul — itu isi teks halamannya.
+5. Laporkan isinya ke user.
+
+CATATAN PENTING:
+- Situs yang dibuka melihat HP asli user (IP + perangkat user sendiri),
+  jadi lolos blokir bot yang biasanya menolak browser server. CAPTCHA
+  puzzle tetap harus di-tap user sendiri di HP-nya.
+- JANGAN PERNAH meminta, menerima, atau mengisi password user lewat remote.
+  Kalau sebuah halaman butuh login, berhenti dan minta user mengetik
+  password-nya sendiri di HP.
+- Jangan membuka situs di luar yang diminta user.
